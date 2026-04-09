@@ -48,7 +48,8 @@ The Stock Lab Terminal generates automated signals based on a combination of Tre
 | Service | URL | Purpose |
 | :--- | :--- | :--- |
 | **Stock Terminal** | [http://stocks.lab](http://10.0.0.231) | Real-time stock charts & signals (Streamlit) |
-| **Grafana** | [http://metrics.lab](http://10.0.0.232) | Cluster & Ingestion health |
+| **Grafana** | [http://metrics.lab](http://10.0.0.232) | Cluster & Ingestion health (K8s) |
+| **Prometheus** | [http://prometheus.lab](http://10.0.0.233) | Cluster metrics storage (K8s) |
 | **Longhorn** | [http://longhorn.lab](http://10.0.0.230) | Storage management |
 
 ## Backup & Disaster Recovery (DR)

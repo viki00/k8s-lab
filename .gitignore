@@ -5,6 +5,7 @@
 !/.gitignore
 !/GEMINI.md
 !/ansible-lab/
+!/k8s-monitoring/
 !/dns/
 !/monitoring/
 !/puppet/

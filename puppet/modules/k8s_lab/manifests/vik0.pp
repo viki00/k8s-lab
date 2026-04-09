@@ -59,37 +59,6 @@ class k8s_lab::vik0 {
     require => File['/home/vik/dns'],
   }
 
-  # Manage Monitoring configuration
-  file { '/home/vik/monitoring/prometheus.yml':
-    ensure  => present,
-    source  => 'puppet:///modules/k8s_lab/prometheus.yml',
-    owner   => 'vik',
-    group   => 'vik',
-    mode    => '0644',
-    require => File['/home/vik/monitoring'],
-  }
-
-  file { '/home/vik/monitoring/docker-compose.yml':
-    ensure  => present,
-    source  => 'puppet:///modules/k8s_lab/monitoring_docker-compose.yml',
-    owner   => 'vik',
-    group   => 'vik',
-    mode    => '0644',
-    require => File['/home/vik/monitoring'],
-  }
-
-  $dashboards = ['k8s_cluster.json', 'k8s_standard.json', 'node_exporter_full.json']
-  $dashboards.each |$dashboard| {
-    file { "/home/vik/monitoring/${dashboard}":
-      ensure  => present,
-      source  => "puppet:///modules/k8s_lab/${dashboard}",
-      owner   => 'vik',
-      group   => 'vik',
-      mode    => '0644',
-      require => File['/home/vik/monitoring'],
-    }
-  }
-
   # NFS Mount for backups
   package { 'nfs-common':
     ensure => installed,
