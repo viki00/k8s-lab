@@ -1,5 +1,17 @@
 node 'vik0' {
   include k8s_lab::vik0
+  class { 'k8s_lab::keepalived':
+    state    => 'MASTER',
+    priority => 100,
+  }
+}
+
+node 'vik0-ha' {
+  include k8s_lab::vik0
+  class { 'k8s_lab::keepalived':
+    state    => 'BACKUP',
+    priority => 90,
+  }
 }
 
 node 'vik1', 'vik2' {

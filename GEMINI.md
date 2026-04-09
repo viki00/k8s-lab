@@ -14,7 +14,9 @@ This workspace is a DevOps/SRE/DBA lab environment focused on infrastructure as 
 - **Nodes Status:** All nodes are currently **Ready**.
 - **DNS Fix:** Resolved a recursive loop in `nodelocaldns` by forwarding directly to upstream servers (`10.0.0.44`, `1.1.1.1`) instead of `/etc/resolv.conf`.
 - **Inventory:**
-  - `vik0` (10.0.0.44): Management Node (Docker, DNS, Monitoring, Backups)
+  - `vik0` (10.0.0.44): Management Node (Docker, DNS, Monitoring, Backups) - **MASTER**
+  - `vik0-ha` (10.0.0.187): Management Node (High Availability Backup) - **BACKUP**
+  - **Virtual IP (VIP):** `10.0.0.40` (Managed by Keepalived)
   - `vik1` (10.0.0.92): Control Plane / etcd
   - `vik2` (10.0.0.194): Control Plane / etcd
   - `vik3` (10.0.0.204): Control Plane / etcd
@@ -30,12 +32,24 @@ This workspace is a DevOps/SRE/DBA lab environment focused on infrastructure as 
 ## Automated Stock Pipeline
 - **Ingestor:** Python-based `yfinance` snapshots running every 5 minutes.
 - **Historical Backfill:** Pulls 60 days of 5-minute data and 6 months of 1-hour data for 14 major tickers.
+- **Extended Hours:** Now captures pre-market and post-market data (`prepost=True`).
 - **Dashboard:** Streamlit-based **Stock Lab Terminal** providing candlestick charts, SMA 50/200, RSI, and signal generation.
+  - **Tickers:** AAPL, AMZN, AX, AZN, F, GE, GEHC, GEV, GOOGL, NSC, NVDA, QQQ, SBUX, VOO, MSFT, SPY, TSLA.
+  - **Time Ranges:** 6h to 90d, and 6mo.
+  - **Indicators:** Candlestick charts, SMA 50, SMA 200, and RSI (14-period).
 
-## Observability & Access
-- **Grafana:** [http://metrics.lab](http://10.0.0.232) (Persistent storage enabled, Anonymous Admin access)
-- **Stock Terminal:** [http://stocks.lab](http://10.0.0.231)
-- **Longhorn UI:** [http://longhorn.lab](http://10.0.0.230)
+### Stock Signal Logic
+The Stock Lab Terminal generates automated signals based on a combination of Trend and Momentum indicators:
+1. **BUY (Bullish):** Price > SMA50 AND RSI < 60 (If SMA200 is available, SMA50 must be > SMA200).
+2. **SELL (Bearish/Overbought):** (Price < SMA50 AND SMA50 < SMA200) OR RSI > 75.
+3. **HOLD (Neutral):** Default state when signals are conflicting.
+
+## Monitoring & Dashboards
+| Service | URL | Purpose |
+| :--- | :--- | :--- |
+| **Stock Terminal** | [http://stocks.lab](http://10.0.0.231) | Real-time stock charts & signals (Streamlit) |
+| **Grafana** | [http://metrics.lab](http://10.0.0.232) | Cluster & Ingestion health |
+| **Longhorn** | [http://longhorn.lab](http://10.0.0.230) | Storage management |
 
 ## Backup & Disaster Recovery (DR)
 - **Backup Server:** `vik0` (Management Node)
@@ -47,6 +61,20 @@ This workspace is a DevOps/SRE/DBA lab environment focused on infrastructure as 
   - **Retention:** 3 latest copies (automated rotation)
   - **Schedule:** Daily at 02:00 AM (via `/etc/cron.d/etcd-backup`)
 - **Shared Storage:** `/backup` is a shared pool for Postgres, etcd, and other product backups.
+
+## Key Maintenance Commands
+- **Deploy Puppet Metrics Reporting:**
+  ```bash
+  ansible-playbook -i ansible-lab/kubehosts.ini ansible-lab/deploy_puppet_metrics.yml
+  ```
+- **Sync & Apply Puppet to vik0-ha:**
+  ```bash
+  ansible-playbook -i ansible-lab/kubehosts.ini ansible-lab/sync_and_apply_puppet_ha.yml
+  ```
+- **Sync Wireguard to vik0-ha:**
+  ```bash
+  ansible-playbook -i ansible-lab/kubehosts.ini ansible-lab/sync_wireguard_ha.yml
+  ```
 
 ## Engineering Standards & Practices
 
@@ -64,6 +92,21 @@ This workspace is a DevOps/SRE/DBA lab environment focused on infrastructure as 
 - **Observability:** Focus on Prometheus/Grafana for monitoring.
 - **Automation:** Automate routine tasks using Ansible playbooks.
 - **Security:** Follow the principle of least privilege for service accounts and RBAC.
+
+## Planned Tasks
+- [ ] **External Access:** Configure router port forwarding (UDP 51820 -> 10.0.0.44) and update client endpoint.
+
+## Completed Tasks
+- [x] **High Availability (HA) Management Node:** Configured `vik0-ha` as a failover node for `vik0`.
+  - **VIP:** `10.0.0.40` managed by Keepalived.
+  - **Sync:** Automated Puppet and Wireguard sync playbooks.
+- [x] **Wireguard Gateway:** Configured `vik0` as a VPN gateway using Ansible.
+  - **VPN Subnet:** `10.8.0.0/24`
+  - **Server (vik0):** `10.8.0.1`
+  - **Client (viki_laptop):** `10.8.0.2`
+  - **Port:** `51820` (UDP)
+  - **DNS:** `10.0.0.44` (vik0)
+  - **NAT:** `iptables` rules enabled on `ens18`.
 
 ## Guidelines for Gemini
 - When proposing changes, consider the impact on the existing Kubespray-managed cluster.

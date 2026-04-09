@@ -1,0 +1,44 @@
+---
+- name: Sync Puppet and Apply on vik0-ha
+  hosts: vik0-ha
+  become: yes
+  tasks:
+    - name: Create puppet directory structure
+      file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+        owner: vik
+        group: vik
+      loop:
+        - /home/vik/puppet
+        - /home/vik/puppet/manifests
+        - /home/vik/puppet/modules
+
+    - name: Sync puppet manifests
+      synchronize:
+        src: /home/vik/puppet/
+        dest: /home/vik/puppet/
+        recursive: yes
+        delete: yes
+        rsync_opts:
+          - "-e ssh"
+      delegate_to: vik0
+
+    - name: Ensure correct ownership on puppet directory
+      file:
+        path: /home/vik/puppet
+        state: directory
+        recurse: yes
+        owner: vik
+        group: vik
+
+    - name: Apply Puppet
+      command: /opt/puppetlabs/bin/puppet apply --modulepath=/home/vik/puppet/modules /home/vik/puppet/manifests/site.pp
+      register: puppet_apply
+      changed_when: "puppet_apply.rc == 2"
+      failed_when: "puppet_apply.rc not in [0, 2]"
+
+    - name: Show Puppet output
+      debug:
+        var: puppet_apply.stdout_lines
