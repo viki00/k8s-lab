@@ -48,8 +48,9 @@ The Stock Lab Terminal generates automated signals based on a combination of Tre
 | Service | URL | Purpose |
 | :--- | :--- | :--- |
 | **Stock Terminal** | [http://stocks.lab](http://10.0.0.231) | Real-time stock charts & signals (Streamlit) |
-| **Grafana** | [http://metrics.lab](http://10.0.0.232) | Cluster & Ingestion health (K8s) |
-| **Prometheus** | [http://prometheus.lab](http://10.0.0.233) | Cluster metrics storage (K8s) |
+| **Grafana** | [http://grafana.lab](http://10.0.0.234) | Cluster & Ingestion health (K8s) |
+| **Prometheus** | [http://prometheus.lab](http://10.0.0.234) | Cluster metrics storage (K8s) |
+| **CheckMK** | [http://10.0.0.44:8080/cmk](http://10.0.0.44:8080/cmk) | Infrastructure & K8s Monitoring |
 | **Longhorn** | [http://longhorn.lab](http://10.0.0.230) | Storage management |
 
 ## Backup & Disaster Recovery (DR)
@@ -98,6 +99,10 @@ The Stock Lab Terminal generates automated signals based on a combination of Tre
 - [ ] **External Access:** Configure router port forwarding (UDP 51820 -> 10.0.0.44) and update client endpoint.
 
 ## Completed Tasks
+- [x] **Centralized Ingress (MetalLB):** Configured `ingress-nginx-controller` as a LoadBalancer service with a dedicated IP (`10.0.0.234`).
+  - **Monitoring Ingress:** Created Ingress rules for `grafana.lab` and `prometheus.lab`.
+  - **DNS Integration:** Updated `dns/hosts` and restarted CoreDNS for local resolution.
+  - **IP Conservation:** Reverted monitoring services from `LoadBalancer` to `ClusterIP` to save MetalLB IPs.
 - [x] **High Availability (HA) Management Node:** Configured `vik0-ha` as a failover node for `vik0`.
   - **VIP:** `10.0.0.40` managed by Keepalived.
   - **Sync:** Automated Puppet and Wireguard sync playbooks.
