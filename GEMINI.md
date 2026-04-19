@@ -50,8 +50,22 @@ The Stock Lab Terminal generates automated signals based on a combination of Tre
 | **Stock Terminal** | [http://stocks.lab](http://10.0.0.231) | Real-time stock charts & signals (Streamlit) |
 | **Grafana** | [http://grafana.lab](http://10.0.0.234) | Cluster & Ingestion health (K8s) |
 | **Prometheus** | [http://prometheus.lab](http://10.0.0.234) | Cluster metrics storage (K8s) |
+| **ntfy Alerts** | [http://10.0.0.233](http://10.0.0.233) | Push notifications for cluster health |
 | **CheckMK** | [http://10.0.0.44:8080/cmk](http://10.0.0.44:8080/cmk) | Infrastructure & K8s Monitoring |
 | **Longhorn** | [http://longhorn.lab](http://10.0.0.230) | Storage management |
+
+## Networking & Remote Access
+- **DDNS:** Configured via **DuckDNS** (`vik-k8s.duckdns.org`).
+  - **Update Script:** `/usr/local/bin/duckdns_update.sh` (Runs via cron every 5 minutes on `vik0`).
+- **WireGuard VPN:**
+  - **Endpoint:** `vik-k8s.duckdns.org:51820`
+  - **Clients:**
+    - `viki_laptop` (10.8.0.2)
+    - `krishnan.vikram` (10.8.0.3) - MacBook Pro
+    - `krishnan.iphone` (10.8.0.4) - iPhone (On-Demand enabled)
+- **ntfy Server:**
+  - **Deployment:** Running in Kubernetes `monitoring` namespace.
+  - **Base URL:** Updated to `http://10.0.0.233` for proper app integration.
 
 ## Backup & Disaster Recovery (DR)
 - **Backup Server:** `vik0` (Management Node)
@@ -96,9 +110,11 @@ The Stock Lab Terminal generates automated signals based on a combination of Tre
 - **Security:** Follow the principle of least privilege for service accounts and RBAC.
 
 ## Planned Tasks
-- [ ] **External Access:** Configure router port forwarding (UDP 51820 -> 10.0.0.44) and update client endpoint.
+- [ ] **Grafana Alerting:** Set up Grafana contact points for `ntfy`.
 
 ## Completed Tasks
+- [x] **External Access:** Configured DDNS (`vik-k8s.duckdns.org`) and updated WireGuard client endpoints.
+- [x] **ntfy Integration:** Deployed ntfy in Kubernetes and configured push notifications for cluster health.
 - [x] **Centralized Ingress (MetalLB):** Configured `ingress-nginx-controller` as a LoadBalancer service with a dedicated IP (`10.0.0.234`).
   - **Monitoring Ingress:** Created Ingress rules for `grafana.lab` and `prometheus.lab`.
   - **DNS Integration:** Updated `dns/hosts` and restarted CoreDNS for local resolution.
