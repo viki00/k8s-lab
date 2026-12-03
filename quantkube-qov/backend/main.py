@@ -20,7 +20,14 @@ app.add_middleware(
 ES_HOST = os.getenv("ES_HOST", "https://elasticsearch-master.pipeline.svc.cluster.local:9200")
 ES_USER = os.getenv("ES_USER", "elastic")
 ES_PASS = os.getenv("ES_PASSWORD", "")
-INDEX   = "sp500-greeks-*"
+def _recent_indices(days: int = 14) -> str:
+    today = date.today()
+    return ",".join(
+        f"sp500-greeks-{(today - timedelta(d)).strftime('%Y.%m.%d')}"
+        for d in range(days)
+    )
+
+INDEX = _recent_indices
 DB_URL  = os.getenv("DB_URL", "postgresql://user:pass@timescaledb-svc:5432/finance")
 
 es = AsyncElasticsearch(
@@ -29,6 +36,10 @@ es = AsyncElasticsearch(
     verify_certs=False,
     ssl_show_warn=False,
 )
+
+async def es_search(**kwargs):
+    kwargs.setdefault("ignore_unavailable", True)
+    return await es.search(**kwargs)
 
 pool: asyncpg.Pool | None = None
 
@@ -41,6 +52,10 @@ async def _startup():
     global pool
     pool = await asyncpg.create_pool(DB_URL, min_size=2, max_size=10)
     await _init_schema()
+    try:
+        await es.info()
+    except Exception:
+        pass
 
 @app.on_event("shutdown")
 async def _shutdown():
@@ -162,8 +177,8 @@ def _get_yf_blocking(sym: str) -> dict:
 # ── ES helpers ───────────────────────────────────────────────────────────────
 
 async def _latest_underlying(sym: str) -> dict | None:
-    r = await es.search(
-        index=INDEX,
+    r = await es_search(
+        index=INDEX(),
         query={"term": {"ticker.keyword": sym}},
         size=1, sort=[{"timestamp": "desc"}],
         _source=["underlying_price", "underlying_bid", "underlying_ask",
@@ -175,8 +190,8 @@ async def _latest_underlying(sym: str) -> dict | None:
 
 async def _expiry_list(sym: str) -> list[str]:
     today = date.today().isoformat()
-    r = await es.search(
-        index=INDEX,
+    r = await es_search(
+        index=INDEX(),
         query={"term": {"ticker.keyword": sym}},
         aggs={"e": {"terms": {"field": "expiry", "size": 50}}},
         size=0,
@@ -186,8 +201,8 @@ async def _expiry_list(sym: str) -> list[str]:
 
 async def _option_mid(sym: str, expiry: str, opt_type: str, strike: float) -> float:
     try:
-        r = await es.search(
-            index=INDEX,
+        r = await es_search(
+            index=INDEX(),
             query={"bool": {"must": [
                 {"term": {"ticker.keyword": sym}},
                 {"term": {"expiry": expiry}},
@@ -220,8 +235,8 @@ async def get_ticker(sym: str):
     iv_pct = 0.0
     expiries = await _expiry_list(sym)
     if expiries:
-        r2 = await es.search(
-            index=INDEX,
+        r2 = await es_search(
+            index=INDEX(),
             query={"bool": {"must": [
                 {"term": {"ticker.keyword": sym}},
                 {"term": {"expiry": expiries[0]}},
@@ -233,8 +248,8 @@ async def get_ticker(sym: str):
         buckets = r2["aggregations"]["strikes"]["buckets"]
         if buckets:
             atm_k = min(buckets, key=lambda b: abs(b["key"] - price))["key"]
-            r3 = await es.search(
-                index=INDEX,
+            r3 = await es_search(
+                index=INDEX(),
                 query={"bool": {"must": [
                     {"term": {"ticker.keyword": sym}},
                     {"term": {"expiry": expiries[0]}},
@@ -274,8 +289,8 @@ async def get_expiries(sym: str):
 @router.get("/chain/{sym}")
 async def get_chain(sym: str, expiry: str = Query(...)):
     sym = sym.upper()
-    r = await es.search(
-        index=INDEX,
+    r = await es_search(
+        index=INDEX(),
         query={"bool": {"must": [
             {"term": {"ticker.keyword": sym}},
             {"term": {"expiry": expiry}},
@@ -333,8 +348,8 @@ async def get_chain(sym: str, expiry: str = Query(...)):
 
 @router.get("/greeks/{sym}")
 async def get_greeks(sym: str, strike: float, expiry: str, type_: str = Query(..., alias="type")):
-    r = await es.search(
-        index=INDEX,
+    r = await es_search(
+        index=INDEX(),
         query={"bool": {"must": [
             {"term": {"ticker.keyword": sym.upper()}},
             {"term": {"expiry": expiry}},
@@ -387,14 +402,20 @@ async def place_order(body: dict):
     oid       = str(uuid.uuid4())[:8].upper()
     sym       = str(body.get("symbol",    "")).upper()
     strike    = float(body.get("strike",  0) or 0)
-    expiry    = str(body.get("expiry",    ""))
+    expiry_s  = str(body.get("expiry",    ""))
     opt_type  = str(body.get("type",      "call"))
     direction = str(body.get("direction", "buy"))
     qty       = int(body.get("qty",       1) or 1)
     price     = float(body.get("limitPrice", 0) or 0)
 
-    if not (sym and strike and expiry and price > 0):
+    if not (sym and strike and expiry_s and price > 0):
         raise HTTPException(400, "symbol, strike, expiry, limitPrice are required")
+
+    try:
+        from datetime import date as _date
+        expiry = _date.fromisoformat(expiry_s)
+    except ValueError:
+        raise HTTPException(400, f"Invalid expiry date: {expiry_s}")
 
     cost = price * qty * 100
     cash_delta = -cost if direction == "buy" else cost
@@ -431,8 +452,8 @@ async def get_positions():
     result = []
     for pos in rows:
         try:
-            r = await es.search(
-                index=INDEX,
+            r = await es_search(
+                index=INDEX(),
                 query={"bool": {"must": [
                     {"term": {"ticker.keyword": pos["symbol"]}},
                     {"term": {"expiry": pos["expiry"]}},
@@ -486,8 +507,8 @@ async def get_portfolio_greeks():
     net_delta = net_gamma = net_theta = net_vega = total_pnl = margin = 0.0
     for pos in rows:
         try:
-            r = await es.search(
-                index=INDEX,
+            r = await es_search(
+                index=INDEX(),
                 query={"bool": {"must": [
                     {"term": {"ticker.keyword": pos["symbol"]}},
                     {"term": {"expiry": pos["expiry"]}},
@@ -578,8 +599,8 @@ async def take_snapshot():
         if existing > 0:
             continue
         try:
-            r = await es.search(
-                index=INDEX,
+            r = await es_search(
+                index=INDEX(),
                 query={"bool": {"must": [
                     {"term": {"ticker.keyword": pos["symbol"]}},
                     {"term": {"expiry": pos["expiry"]}},
@@ -680,8 +701,8 @@ async def get_daily_pnl():
 async def get_iv_history(sym: str):
     sym        = sym.upper()
     thirty_ago = (date.today() - timedelta(days=30)).isoformat()
-    r = await es.search(
-        index=INDEX,
+    r = await es_search(
+        index=INDEX(),
         query={"bool": {"must": [
             {"term": {"ticker.keyword": sym}},
             {"term": {"type.keyword": "call"}},
@@ -717,8 +738,8 @@ async def get_iv_history(sym: str):
 async def get_options_flow(sym: str):
     sym   = sym.upper()
     today = date.today().isoformat()
-    r = await es.search(
-        index=INDEX,
+    r = await es_search(
+        index=INDEX(),
         query={"bool": {"must": [
             {"term": {"ticker.keyword": sym}},
             {"range": {"timestamp": {"gte": today}}},
@@ -749,8 +770,8 @@ async def _ticker_iv_rank(sym: str) -> dict | None:
         expiries = await _expiry_list(sym)
         if not expiries:
             return None
-        r_st = await es.search(
-            index=INDEX,
+        r_st = await es_search(
+            index=INDEX(),
             query={"bool": {"must": [
                 {"term": {"ticker.keyword": sym}},
                 {"term": {"expiry": expiries[0]}},
@@ -765,8 +786,8 @@ async def _ticker_iv_rank(sym: str) -> dict | None:
         atm_k      = min(buckets, key=lambda b: abs(b["key"] - price))["key"]
         thirty_ago = (date.today() - timedelta(days=30)).isoformat()
         r_cur, r_rng = await asyncio.gather(
-            es.search(
-                index=INDEX,
+            es_search(
+                index=INDEX(),
                 query={"bool": {"must": [
                     {"term": {"ticker.keyword": sym}},
                     {"term": {"expiry": expiries[0]}},
@@ -775,8 +796,8 @@ async def _ticker_iv_rank(sym: str) -> dict | None:
                 ]}},
                 size=1, sort=[{"timestamp": "desc"}], _source=["iv"],
             ),
-            es.search(
-                index=INDEX,
+            es_search(
+                index=INDEX(),
                 query={"bool": {"must": [
                     {"term": {"ticker.keyword": sym}},
                     {"term": {"type.keyword": "call"}},
@@ -817,6 +838,84 @@ async def _ticker_iv_rank(sym: str) -> dict | None:
 async def get_scanner():
     results = await asyncio.gather(*[_ticker_iv_rank(s) for s in WATCHLIST])
     return [r for r in results if r is not None]
+
+_rv_cache: dict[str, tuple[dict, float]] = {}
+RV_TTL = 3600
+
+@router.get("/analytics/rv-cone/{sym}")
+async def get_rv_cone(sym: str):
+    sym  = sym.upper()
+    loop = asyncio.get_event_loop()
+    now  = time.time()
+
+    if sym in _rv_cache and now - _rv_cache[sym][1] < RV_TTL:
+        rv_by_date = _rv_cache[sym][0]
+    else:
+        def _compute():
+            tk   = yf.Ticker(sym)
+            hist = tk.history(period="90d")
+            if len(hist) < 10:
+                return {}
+            closes   = hist["Close"]
+            log_rets = np.log(closes / closes.shift(1)).dropna()
+            def rv_dict(w: int) -> dict:
+                s = log_rets.rolling(w).std() * np.sqrt(252) * 100
+                return {
+                    str(ts)[:10]: (None if np.isnan(v) else round(float(v), 2))
+                    for ts, v in s.items()
+                }
+            r10, r21, r30, r63 = rv_dict(10), rv_dict(21), rv_dict(30), rv_dict(63)
+            out: dict = {}
+            for ts in closes.index:
+                d = str(ts)[:10]
+                out[d] = {"rv10": r10.get(d), "rv21": r21.get(d),
+                          "rv30": r30.get(d), "rv63": r63.get(d)}
+            return out
+        rv_by_date = await loop.run_in_executor(None, _compute)
+        _rv_cache[sym] = (rv_by_date, time.time())
+
+    sixty_ago = (date.today() - timedelta(days=62)).isoformat()
+    r = await es_search(
+        index=INDEX(),
+        query={"bool": {"must": [
+            {"term": {"ticker.keyword": sym}},
+            {"term": {"type.keyword": "call"}},
+            {"range": {"timestamp": {"gte": sixty_ago}}},
+        ]}},
+        aggs={"by_day": {
+            "date_histogram": {"field": "timestamp", "calendar_interval": "day", "format": "yyyy-MM-dd"},
+            "aggs": {"sample": {"top_hits": {
+                "size": 100, "sort": [{"timestamp": "desc"}],
+                "_source": ["iv", "strike", "underlying_price"],
+            }}},
+        }},
+        size=0,
+    )
+    iv_by_date: dict[str, float] = {}
+    for bucket in r["aggregations"]["by_day"]["buckets"]:
+        hits = bucket["sample"]["hits"]["hits"]
+        if not hits:
+            continue
+        underlying = float(hits[0]["_source"].get("underlying_price", 0))
+        if underlying == 0:
+            continue
+        atm = min(hits, key=lambda h: abs(float(h["_source"].get("strike", 0)) - underlying))
+        iv  = float(atm["_source"].get("iv", 0)) * 100
+        if iv > 0:
+            iv_by_date[bucket["key_as_string"]] = round(iv, 2)
+
+    cutoff = date.today() - timedelta(days=62)
+    result = []
+    for dt_str, rv in rv_by_date.items():
+        try:
+            if date.fromisoformat(dt_str) < cutoff:
+                continue
+        except ValueError:
+            continue
+        if rv.get("rv10") is None:
+            continue
+        result.append({"date": dt_str, **rv, "iv": iv_by_date.get(dt_str)})
+    return sorted(result, key=lambda x: x["date"])
 
 app.include_router(router)
 

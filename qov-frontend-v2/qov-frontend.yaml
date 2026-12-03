@@ -25,7 +25,7 @@ spec:
                 operator: DoesNotExist
       containers:
       - name: qov-frontend
-        image: local/qov-frontend:v10
+        image: local/qov-frontend:v14
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 80
@@ -63,7 +63,7 @@ spec:
                 operator: DoesNotExist
       containers:
       - name: qov-backend
-        image: local/qov-backend:v7
+        image: local/qov-backend:v9
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8000
