@@ -1,4 +1,8 @@
-class k8s_lab::vik0 {
+class k8s_lab::vik0 (
+  # Where the lab repo's dns/ and monitoring/ live. vik0 moved to ~/k8s-lab on 2026-12-07;
+  # vik0-ha still uses /home/vik until it is migrated (see site.pp).
+  String $lab_root = '/home/vik/k8s-lab',
+) {
   include k8s_lab
 
   # Ensure Docker is installed and running
@@ -23,59 +27,57 @@ class k8s_lab::vik0 {
     require    => Package['docker.io'],
   }
 
+  # Ensure base directories exist
+  file { ["${lab_root}/dns", "${lab_root}/monitoring"]:
+    ensure => directory,
+    owner  => 'vik',
+    group  => 'vik',
+    mode   => '0755',
+  }
+
   # Manage DNS configuration on vik0
-  file { '/home/vik/dns/hosts':
-    ensure => present,
-    source => 'puppet:///modules/k8s_lab/dns_hosts',
-    owner  => 'vik',
-    group  => 'vik',
-    mode   => '0644',
+  file { "${lab_root}/dns/hosts":
+    ensure  => present,
+    source  => 'puppet:///modules/k8s_lab/dns_hosts',
+    owner   => 'vik',
+    group   => 'vik',
+    mode    => '0644',
+    require => File["${lab_root}/dns"],
   }
 
-  file { '/home/vik/dns/Corefile':
-    ensure => present,
-    source => 'puppet:///modules/k8s_lab/Corefile',
-    owner  => 'vik',
-    group  => 'vik',
-    mode   => '0644',
+  file { "${lab_root}/dns/Corefile":
+    ensure  => present,
+    source  => 'puppet:///modules/k8s_lab/Corefile',
+    owner   => 'vik',
+    group   => 'vik',
+    mode    => '0644',
+    require => File["${lab_root}/dns"],
   }
 
-  file { '/home/vik/dns/docker-compose.yml':
-    ensure => present,
-    source => 'puppet:///modules/k8s_lab/dns_docker-compose.yml',
-    owner  => 'vik',
-    group  => 'vik',
-    mode   => '0644',
+  file { "${lab_root}/dns/docker-compose.yml":
+    ensure  => present,
+    source  => 'puppet:///modules/k8s_lab/dns_docker-compose.yml',
+    owner   => 'vik',
+    group   => 'vik',
+    mode    => '0644',
+    require => File["${lab_root}/dns"],
   }
 
-  # Manage Monitoring configuration
-  file { '/home/vik/monitoring/prometheus.yml':
-    ensure => present,
-    source => 'puppet:///modules/k8s_lab/prometheus.yml',
-    owner  => 'vik',
-    group  => 'vik',
-    mode   => '0644',
+  # NFS Mount for backups
+  package { 'nfs-common':
+    ensure => installed,
   }
 
-  file { '/home/vik/monitoring/docker-compose.yml':
-    ensure => present,
-    source => 'puppet:///modules/k8s_lab/monitoring_docker-compose.yml',
-    owner  => 'vik',
-    group  => 'vik',
-    mode   => '0644',
+  file { '/backup':
+    ensure => directory,
   }
 
-  $dashboards = ['k8s_cluster.json', 'k8s_standard.json', 'node_exporter_full.json']
-  $dashboards.each |$dashboard| {
-    file { "/home/vik/monitoring/${dashboard}":
-      ensure => present,
-      source => "puppet:///modules/k8s_lab/${dashboard}",
-      owner  => 'vik',
-      group  => 'vik',
-      mode   => '0644',
-    }
+  mount { '/backup':
+    ensure  => mounted,
+    device  => '10.0.0.18:/mnt/bigdata1',
+    fstype  => 'nfs',
+    options => 'defaults',
+    atboot  => true,
+    require => [Package['nfs-common'], File['/backup']],
   }
-
-  # (Future) Add systemd units to manage docker-compose projects
-  # For now, we just manage the configuration files.
 }

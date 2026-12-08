@@ -16,7 +16,9 @@ The lab is built on **Proxmox VE** virtual machines, managed via **Ansible**, an
 ## Cluster Architecture (as of April 2026)
 | Hostname | IP Address | Role | OS | Specs |
 | :--- | :--- | :--- | :--- | :--- |
-| **vik0** | 10.0.0.44 | Management (Docker, DNS, Monitoring, Backups) | Ubuntu 24.04 | 8 vCPU / 8GB RAM |
+| **vik0** | 10.0.0.44 | Management (Master) | Ubuntu 24.04 | 8 vCPU / 8GB RAM |
+| **vik0-ha** | 10.0.0.187 | Management (Backup) | Ubuntu 24.04 | 8 vCPU / 8GB RAM |
+| **VIP** | **10.0.0.40** | **Virtual IP (Keepalived)** | - | - |
 | **vik1** | 10.0.0.92 | Control Plane / etcd | Ubuntu 24.04 | 8 vCPU / 4GB RAM |
 | **vik2** | 10.0.0.194 | Control Plane / etcd | Ubuntu 24.04 | 8 vCPU / 4GB RAM |
 | **vik3** | 10.0.0.204 | Control Plane / etcd | Ubuntu 24.04 | 8 vCPU / 4GB RAM |
@@ -25,7 +27,12 @@ The lab is built on **Proxmox VE** virtual machines, managed via **Ansible**, an
 
 ## Key Features
 
-### 1. Networking & Load Balancing
+### 1. High Availability (HA) Management
+- **Keepalived:** Configured for VRRP-based High Availability between `vik0` and `vik0-ha`. A shared Virtual IP (`10.0.0.40`) serves as the primary gateway for management services.
+- **Service Mirroring:** CoreDNS, Wireguard VPN, and Monitoring stacks are mirrored across both management nodes.
+- **Automated Sync:** Custom Ansible playbooks ensure Puppet manifests and Wireguard configurations are synchronized between nodes.
+
+### 2. Networking & Load Balancing
 - **MetalLB:** Configured with an IP pool (`10.0.0.230 - 10.0.0.250`) to provide `LoadBalancer` services within the local network.
 - **Cilium:** Used as the CNI for high-performance networking and security policies.
 
@@ -85,11 +92,19 @@ The pipeline is deployed in the `pipeline` namespace and consists of:
 
 ## Quick Start
 
-### Deploying Puppet Metrics Reporting
-To deploy the custom metrics collector to your nodes:
-```bash
-ansible-playbook -i ansible-lab/inventory ansible-lab/deploy_puppet_metrics.yml
-```
+### Maintenance Commands
+- **Deploy Puppet Metrics Reporting:**
+  ```bash
+  ansible-playbook -i ansible-lab/kubehosts.ini ansible-lab/deploy_puppet_metrics.yml
+  ```
+- **Sync Puppet to HA Node:**
+  ```bash
+  ansible-playbook -i ansible-lab/kubehosts.ini ansible-lab/sync_and_apply_puppet_ha.yml
+  ```
+- **Sync Wireguard to HA Node:**
+  ```bash
+  ansible-playbook -i ansible-lab/kubehosts.ini ansible-lab/sync_wireguard_ha.yml
+  ```
 
 ### Accessing the Cluster
 Ensure your `KUBECONFIG` is set:

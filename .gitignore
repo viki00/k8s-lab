@@ -4,19 +4,27 @@
 # Allow specific files/directories
 !/.gitignore
 !/GEMINI.md
+!/README.md
 !/ansible-lab/
+!/k8s-monitoring/
 !/dns/
 !/monitoring/
 !/puppet/
 !/kubespray/
-!/fix_dashboards_uid.py
-!/import_dashboards.py
-!/k8s_cluster.json
-!/kube-state-lb.yaml
-!/metallb.yaml
-!/metallb-config.yml
-!/node_exporter_full.json
-!/storage-test.yaml
+!/finance-pipeline/
+!/finance-app/
+!/quantkube-qov/
+!/sp500-options-engine/
+!/qov-frontend-v2/
+!/CLAUDE.md
+
+# Allow YAML, Python, and SQL files in root
+!/*.yaml
+!/*.yml
+!/*.py
+!/*.sql
+!/*.json
+!/*.md
 
 # Within allowed directories, ignore local/sensitive files
 ansible-lab/hosts.ini
@@ -28,4 +36,3 @@ monitoring/certs/
 **/*.swp
 **/*.swo
 **/.DS_Store
-!/README.md

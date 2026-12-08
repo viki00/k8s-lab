@@ -1,5 +1,20 @@
 node 'vik0' {
   include k8s_lab::vik0
+  class { 'k8s_lab::keepalived':
+    state    => 'MASTER',
+    priority => 100,
+  }
+}
+
+node 'vik0-ha' {
+  # vik0-ha has not been migrated to ~/k8s-lab yet
+  class { 'k8s_lab::vik0':
+    lab_root => '/home/vik',
+  }
+  class { 'k8s_lab::keepalived':
+    state    => 'BACKUP',
+    priority => 90,
+  }
 }
 
 node 'vik1', 'vik2' {
