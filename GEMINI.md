@@ -128,52 +128,8 @@ All `.lab` hostnames are resolved by the CoreDNS Docker container on `10.0.0.44:
 - **Security:** Follow the principle of least privilege for service accounts and RBAC.
 
 ## Planned Tasks
-- [ ] **QOV Paper Trading Engine (2026-05-18):** Build a full paper trading simulator inside QOV so options strategies can be practiced against live market data without real money.
-
-### Paper Trading — Design Spec
-
-#### Goal
-Start with a configurable fictional balance (e.g. $100,000), buy/sell calls and puts from the live chain, and observe daily P&L decomposed by Greeks attribution — learning what delta neutral means in practice.
-
-#### TimescaleDB Schema (`pipeline` namespace, `timescaledb-svc:5432`, db: `finance`)
-- **`paper_account`** — single-row account: starting balance, current cash, created_at.
-- **`paper_positions`** — every open/closed trade leg: symbol, strike, expiry, type (call/put), direction (buy/sell), qty, avg_cost, opened_at, closed_at, close_price, realized_pnl, is_open.
-- **`paper_pnl_snapshots`** — hypertable: daily snapshot per position capturing underlying price, option mid, delta, theta, vega, IV — used to decompose P&L attribution each day.
-
-#### Daily P&L Decomposition
-Each day's P&L is split into four components per position:
-- **Delta P&L** = delta × (underlying Δprice) × qty × 100
-- **Theta P&L** = theta × days_elapsed × qty × 100
-- **Vega P&L** = vega × (IV change) × qty × 100
-- **Residual** = actual P&L − above three (gamma + slippage)
-
-#### Greeks Signals in Portfolio Bar
-| Signal | Condition | Colour |
-| :--- | :--- | :--- |
-| Re-hedge soon | `\|net delta\|` > 0.10 | Yellow |
-| Re-hedge now | `\|net delta\|` > 0.25 | Red |
-| Gamma bleed | short gamma + underlying moved >2% | Red flash |
-| Lock in gamma profit | long gamma + delta drifted >0.20 | Green |
-| Pin risk | options expiring ≤3 days + near ATM | Yellow |
-| Theta eating you | gamma/theta ratio < −3× | Orange |
-
-#### Backend Endpoints (new)
-- `GET/POST /api/account` — fetch or reset paper account balance
-- `GET /api/pnl/daily` — returns daily P&L decomposed by delta/theta/vega/residual per position
-- `POST /api/pnl/snapshot` — captures current Greeks + prices for all open positions (called once/day or on demand)
-- Orders/positions wired to TimescaleDB (replacing in-memory `positions_db`)
-
-#### Frontend Components (new)
-- **Buy/Sell buttons** on each chain row → order ticket modal (qty + direction + confirm)
-- **Positions panel** below the chain — open legs with live P&L, delta, theta, Close button
-- **Portfolio bar** — Net Delta (colour-coded), Net Gamma, Net Theta, Total Unrealized P&L, Cash remaining
-- **P&L History tab** — daily stacked bar chart: delta / theta / vega / residual per day
-
-#### Key Concepts This Feature Teaches
-- **Delta neutral:** Net portfolio delta near zero → not exposed to directional moves; profit comes from theta/vega instead.
-- **Gamma bleed (short gamma):** Selling options collects theta but a large move compounds delta losses faster than you can re-hedge.
-- **Gamma harvest (long gamma):** Buying options, re-hedging after a big move locks in the gamma profit in shares.
-- **Theta vs Gamma tradeoff:** High gamma = delta changes fast (good if long, dangerous if short); high theta = time decay accelerates near expiry.
+- [ ] **QOV Paper Trading Engine:** full spec in `/home/vik/claude/projects/qov-paper-trading.md` (notes repo).
+- Other active projects are indexed in `/home/vik/claude/README.md`.
 
 ## Completed Tasks
 - [x] **QOV v3 Rollout Complete (2026-05-03):** Frontend and backend v3 fully running.
