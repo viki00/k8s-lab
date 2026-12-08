@@ -1,4 +1,8 @@
-class k8s_lab::vik0 {
+class k8s_lab::vik0 (
+  # Where the lab repo's dns/ and monitoring/ live. vik0 moved to ~/k8s-lab on 2026-12-07;
+  # vik0-ha still uses /home/vik until it is migrated (see site.pp).
+  String $lab_root = '/home/vik/k8s-lab',
+) {
   include k8s_lab
 
   # Ensure Docker is installed and running
@@ -24,7 +28,7 @@ class k8s_lab::vik0 {
   }
 
   # Ensure base directories exist
-  file { ['/home/vik/dns', '/home/vik/monitoring']:
+  file { ["${lab_root}/dns", "${lab_root}/monitoring"]:
     ensure => directory,
     owner  => 'vik',
     group  => 'vik',
@@ -32,31 +36,31 @@ class k8s_lab::vik0 {
   }
 
   # Manage DNS configuration on vik0
-  file { '/home/vik/dns/hosts':
+  file { "${lab_root}/dns/hosts":
     ensure  => present,
     source  => 'puppet:///modules/k8s_lab/dns_hosts',
     owner   => 'vik',
     group   => 'vik',
     mode    => '0644',
-    require => File['/home/vik/dns'],
+    require => File["${lab_root}/dns"],
   }
 
-  file { '/home/vik/dns/Corefile':
+  file { "${lab_root}/dns/Corefile":
     ensure  => present,
     source  => 'puppet:///modules/k8s_lab/Corefile',
     owner   => 'vik',
     group   => 'vik',
     mode    => '0644',
-    require => File['/home/vik/dns'],
+    require => File["${lab_root}/dns"],
   }
 
-  file { '/home/vik/dns/docker-compose.yml':
+  file { "${lab_root}/dns/docker-compose.yml":
     ensure  => present,
     source  => 'puppet:///modules/k8s_lab/dns_docker-compose.yml',
     owner   => 'vik',
     group   => 'vik',
     mode    => '0644',
-    require => File['/home/vik/dns'],
+    require => File["${lab_root}/dns"],
   }
 
   # NFS Mount for backups

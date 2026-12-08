@@ -1,1 +1,1 @@
-/home/vik/GEMINI.md
+GEMINI.md

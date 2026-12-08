@@ -7,7 +7,10 @@ node 'vik0' {
 }
 
 node 'vik0-ha' {
-  include k8s_lab::vik0
+  # vik0-ha has not been migrated to ~/k8s-lab yet
+  class { 'k8s_lab::vik0':
+    lab_root => '/home/vik',
+  }
   class { 'k8s_lab::keepalived':
     state    => 'BACKUP',
     priority => 90,

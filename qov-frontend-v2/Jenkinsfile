@@ -2,9 +2,9 @@ pipeline {
     agent any
 
     environment {
-        FRONTEND_DIR  = '/home/vik/qov-frontend-v2/qov'
-        BACKEND_DIR   = '/home/vik/quantkube-qov/backend'
-        DEPLOY_YAML   = '/home/vik/qov-frontend-v2/qov-frontend.yaml'
+        FRONTEND_DIR  = '/home/vik/k8s-lab/qov-frontend-v2/qov'
+        BACKEND_DIR   = '/home/vik/k8s-lab/quantkube-qov/backend'
+        DEPLOY_YAML   = '/home/vik/k8s-lab/qov-frontend-v2/qov-frontend.yaml'
         WORKER_NODES  = 'vik3 vik4 vik5'
         NAMESPACE     = 'pipeline'
         SSH_KEY       = '/home/vik/.ssh/id_rsa'

@@ -22,14 +22,14 @@ sudo apt install puppet-agent
 
 ### 2. Apply on vik0
 ```bash
-sudo /opt/puppetlabs/bin/puppet apply --modulepath=/home/vik/puppet/modules /home/vik/puppet/manifests/site.pp
+sudo /opt/puppetlabs/bin/puppet apply --modulepath=/home/vik/k8s-lab/puppet/modules /home/vik/k8s-lab/puppet/manifests/site.pp
 ```
 
 ### 3. Apply on cluster nodes
 You can copy the `puppet` directory to the other nodes and run `puppet apply` there as well.
 ```bash
 for node in vik1 vik2 vik3 vik4 vik5; do
-  scp -r /home/vik/puppet $node:/home/vik/
+  scp -r /home/vik/k8s-lab/puppet $node:/home/vik/
   ssh $node "sudo /opt/puppetlabs/bin/puppet apply --modulepath=/home/vik/puppet/modules /home/vik/puppet/manifests/site.pp"
 done
 ```
