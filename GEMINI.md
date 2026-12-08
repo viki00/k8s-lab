@@ -87,7 +87,7 @@ All `.lab` hostnames are resolved by the CoreDNS Docker container on `10.0.0.44:
 
 ## Backup & Disaster Recovery (DR)
 - **Backup Server:** `vik0` (Management Node)
-- **Storage Backend:** TrueNAS NFS (`10.0.0.18:/mnt/bigdata1`) mounted at `/backup`
+- **Storage Backend:** TrueNAS NFS (`10.0.0.22:/mnt/bigdata1`) mounted at `/backup`
 - **etcd Backups:**
   - **Script:** `/usr/local/bin/etcd-backup.sh`
   - **Target:** Snapshots from `vik1` (10.0.0.92)

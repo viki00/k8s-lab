@@ -74,9 +74,9 @@ class k8s_lab::vik0 (
 
   mount { '/backup':
     ensure  => mounted,
-    device  => '10.0.0.18:/mnt/bigdata1',
+    device  => '10.0.0.22:/mnt/bigdata1',
     fstype  => 'nfs',
-    options => 'defaults',
+    options => 'defaults,_netdev,nofail',
     atboot  => true,
     require => [Package['nfs-common'], File['/backup']],
   }

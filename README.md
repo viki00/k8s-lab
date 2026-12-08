@@ -38,7 +38,7 @@ The lab is built on **Proxmox VE** virtual machines, managed via **Ansible**, an
 
 ### 2. Storage & Backups
 - **Longhorn:** Provides persistent storage for stateful applications (PostgreSQL, etc.).
-- **TrueNAS Integration:** A TrueNAS NFS share (`10.0.0.18:/mnt/bigdata1`) is mounted at `/backup` on the management node.
+- **TrueNAS Integration:** A TrueNAS NFS share (`10.0.0.22:/mnt/bigdata1`) is mounted at `/backup` on the management node.
 - **Automated etcd Backups:** Daily snapshots are taken from the control plane and synced to `/backup/etcd/` with a 3-copy retention policy.
 
 ### 3. Monitoring & Metrics
