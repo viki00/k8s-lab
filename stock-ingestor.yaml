@@ -1,0 +1,129 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: stock-ingestor-script
+  namespace: pipeline
+data:
+  ingest_stocks.py: |
+    import yfinance as yf
+    import pandas as pd
+    import time
+    from sqlalchemy import create_engine, text
+    import os
+
+    DB_URL = os.getenv("DATABASE_URL")
+    engine = create_engine(DB_URL)
+
+    TICKERS = ["AAPL", "AMZN", "AX", "AZN", "F", "GE", "GEHC", "GEV", "GOOGL", "NSC", "NVDA", "QQQ", "SBUX", "VOO", "MSFT", "SPY", "TSLA"]
+
+    def insert_with_on_conflict(df):
+        """Standard pandas to_sql doesn't support ON CONFLICT, so we write a small manual block"""
+        if df.empty:
+            return
+        
+        # We use standard SQL for upsert/on conflict to avoid duplicates
+        with engine.begin() as conn:
+            for _, row in df.iterrows():
+                query = text("""
+                    INSERT INTO stock_data (timestamp, ticker, open, high, low, close, volume)
+                    VALUES (:timestamp, :ticker, :open, :high, :low, :close, :volume)
+                    ON CONFLICT (timestamp, ticker) DO NOTHING
+                """)
+                conn.execute(query, {
+                    'timestamp': row['timestamp'],
+                    'ticker': row['ticker'],
+                    'open': row['open'],
+                    'high': row['high'],
+                    'low': row['low'],
+                    'close': row['close'],
+                    'volume': row['volume']
+                })
+
+    def bootstrap_ticker(ticker_symbol):
+        """One-time pull of historical data"""
+        try:
+            tk = yf.Ticker(ticker_symbol)
+            print(f"Bootstrapping {ticker_symbol}...")
+            
+            # 60 days of 5m (MAX allowed by Yahoo)
+            df_5m = tk.history(period="60d", interval="5m", prepost=True)
+            # 6 months of 1h
+            df_1h = tk.history(period="6mo", interval="1h", prepost=True)
+            
+            for df in [df_5m, df_1h]:
+                if not df.empty:
+                    df = df.reset_index()
+                    df.columns = [c.lower() for c in df.columns]
+                    df = df.rename(columns={'datetime': 'timestamp', 'date': 'timestamp'})
+                    df = df[['timestamp', 'open', 'high', 'low', 'close', 'volume']]
+                    df['ticker'] = ticker_symbol
+                    insert_with_on_conflict(df)
+            return True
+        except Exception as e:
+            print(f"Bootstrap error for {ticker_symbol}: {e}")
+            return False
+
+    def ingest_stocks():
+        print(f"Starting regular 5m cycle at {pd.Timestamp.now(tz='UTC')}")
+        for ticker_symbol in TICKERS:
+            try:
+                tk = yf.Ticker(ticker_symbol)
+                df = tk.history(period="1d", interval="5m", prepost=True)
+                
+                if not df.empty:
+                    df = df.reset_index()
+                    df.columns = [c.lower() for c in df.columns]
+                    df = df.rename(columns={'datetime': 'timestamp', 'date': 'timestamp'})
+                    df = df[['timestamp', 'open', 'high', 'low', 'close', 'volume']]
+                    df['ticker'] = ticker_symbol
+                    insert_with_on_conflict(df)
+                    print(f"Synced {ticker_symbol}")
+                time.sleep(2)
+            except Exception as e:
+                print(f"Sync error for {ticker_symbol}: {e}")
+
+    if __name__ == "__main__":
+        print("Starting Initial Bootstrap...")
+        for t in TICKERS:
+            bootstrap_ticker(t)
+            time.sleep(5)
+            
+        while True:
+            ingest_stocks()
+            print("Cycle complete. Sleeping 5m...")
+            time.sleep(300)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stock-ingestor
+  namespace: pipeline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: stock-ingestor
+  template:
+    metadata:
+      labels:
+        app: stock-ingestor
+    spec:
+      containers:
+      - name: stock-ingestor
+        image: python:3.11-slim
+        command: ["sh", "-c"]
+        args:
+        - |
+          pip install yfinance pandas sqlalchemy psycopg2-binary
+          python /app/ingest_stocks.py
+        env:
+        - name: DATABASE_URL
+          value: "postgresql+psycopg2://user:pass@timescaledb-svc:5432/finance"
+        volumeMounts:
+        - name: script-volume
+          mountPath: /app/ingest_stocks.py
+          subPath: ingest_stocks.py
+      volumes:
+      - name: script-volume
+        configMap:
+          name: stock-ingestor-script
