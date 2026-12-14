@@ -12,3 +12,4 @@
 10.0.0.233   ntfy.lab
 10.0.0.44    checkmk.lab
 10.0.0.236   hubble.lab
+10.0.0.237   elasticsearch-master   # matches the ES cert SAN (Checkmk monitoring)
