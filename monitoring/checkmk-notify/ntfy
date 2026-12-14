@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+# ntfy push notification
+"""Checkmk notification script: send alerts to ntfy.
+
+Install into the site (container "checkmk" on vik0):
+  docker cp monitoring/checkmk-notify/ntfy checkmk:/omd/sites/cmk/local/share/check_mk/notifications/ntfy
+  docker exec checkmk chown cmk:cmk /omd/sites/cmk/local/share/check_mk/notifications/ntfy
+  docker exec checkmk chmod 755 /omd/sites/cmk/local/share/check_mk/notifications/ntfy
+Parameter 1 (from the notification rule): topic URL, default http://ntfy.lab/checkmk
+"""
+import os
+import sys
+import urllib.parse
+import urllib.request
+
+E = os.environ
+url = E.get("NOTIFY_PARAMETER_1") or "http://ntfy.lab/checkmk"
+what = E.get("NOTIFY_WHAT", "SERVICE")
+host = E.get("NOTIFY_HOSTNAME", "?")
+ntype = E.get("NOTIFY_NOTIFICATIONTYPE", "PROBLEM")
+base = "http://checkmk.lab:8080/cmk/check_mk/index.py?start_url="
+
+if what == "HOST":
+    state = E.get("NOTIFY_HOSTSTATE", "?")
+    subject = host
+    output = E.get("NOTIFY_HOSTOUTPUT", "")
+    view = f"view.py?view_name=hoststatus&host={urllib.parse.quote(host)}"
+else:
+    state = E.get("NOTIFY_SERVICESTATE", "?")
+    svc = E.get("NOTIFY_SERVICEDESC", "?")
+    subject = f"{host}: {svc}"
+    output = E.get("NOTIFY_SERVICEOUTPUT", "")
+    view = (f"view.py?view_name=service&host={urllib.parse.quote(host)}"
+            f"&service={urllib.parse.quote(svc)}")
+
+# ntfy priority 1..5 and emoji tags
+if ntype.startswith("RECOVERY") or state in ("OK", "UP"):
+    prio, tags = "2", "white_check_mark"
+elif state in ("CRIT", "CRITICAL", "DOWN", "UNREACHABLE"):
+    prio, tags = "5", "rotating_light"
+elif state in ("WARN", "WARNING"):
+    prio, tags = "4", "warning"
+elif ntype.startswith(("FLAPPING", "DOWNTIME", "ACKNOWLEDGEMENT")):
+    prio, tags = "2", "information_source"
+else:  # UNKNOWN and anything else
+    prio, tags = "3", "grey_question"
+
+title = f"{state} {subject}" if not ntype.startswith(("FLAP", "DOWNTIME", "ACK")) else f"{ntype} {subject}"
+body = (output or ntype)[:1000]
+
+req = urllib.request.Request(url, data=body.encode(), method="POST", headers={
+    # HTTP headers must be latin-1; drop anything else from the title
+    "Title": title.encode("latin-1", "replace").decode("latin-1"),
+    "Priority": prio,
+    "Tags": tags,
+    "Click": base + urllib.parse.quote(view, safe=""),
+})
+try:
+    with urllib.request.urlopen(req, timeout=10) as r:
+        print(f"ntfy {r.status} {title}")
+except Exception as e:  # non-zero exit marks the notification as failed in Checkmk
+    print(f"ntfy failed for {title}: {e}", file=sys.stderr)
+    sys.exit(2)
