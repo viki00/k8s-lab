@@ -65,7 +65,7 @@ The Stock Lab Terminal generates automated signals based on a combination of Tre
 | **Prometheus (Docker)** | [http://10.0.0.44:9090](http://10.0.0.44:9090) | `10.0.0.44:9090` | Node metrics scraper (Docker Compose on vik0) |
 | **Hubble UI** | [http://hubble.lab](http://hubble.lab) | `10.0.0.236` | Network visibility & flow tracing (Cilium) |
 | **ntfy Alerts** | [http://ntfy.lab](http://ntfy.lab) | `10.0.0.233` | Push notifications for cluster health |
-| **CheckMK** | [http://10.0.0.44:8080/cmk](http://10.0.0.44:8080/cmk) | `10.0.0.44:8080` | Infrastructure & K8s monitoring |
+| **CheckMK** | [http://checkmk.lab:8080/cmk](http://checkmk.lab:8080/cmk) | `10.0.0.44:8080` | Checkmk Raw 2.4.0p43 (Docker on vik0, `monitoring/docker-compose.yml`; agent receiver on 8001; admin password in `monitoring/.env`) |
 | **Longhorn** | [http://longhorn.lab](http://longhorn.lab) | `10.0.0.230` | Storage management |
 | **Elasticsearch** | [http://10.0.0.237:9200](http://10.0.0.237:9200) | `10.0.0.237` | Options chain data store (`pipeline` namespace) |
 

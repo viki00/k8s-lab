@@ -32,6 +32,7 @@ kubespray/.git/
 kubespray/venv/
 monitoring/grafana_data/
 monitoring/certs/
+monitoring/.env
 **/__pycache__/
 **/*.swp
 **/*.swo
