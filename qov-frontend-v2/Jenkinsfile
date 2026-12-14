@@ -1,0 +1,152 @@
+pipeline {
+    agent any
+
+    environment {
+        FRONTEND_DIR  = '/home/vik/k8s-lab/qov-frontend-v2/qov'
+        BACKEND_DIR   = '/home/vik/k8s-lab/quantkube-qov/backend'
+        DEPLOY_YAML   = '/home/vik/k8s-lab/qov-frontend-v2/qov-frontend.yaml'
+        WORKER_NODES  = 'vik3 vik4 vik5'
+        NAMESPACE     = 'pipeline'
+        SSH_KEY       = '/home/vik/.ssh/id_rsa'
+        SSH_OPTS      = '-o StrictHostKeyChecking=no -o BatchMode=yes'
+    }
+
+    stages {
+
+        stage('Resolve next image tags') {
+            steps {
+                script {
+                    def feTags = sh(
+                        script: "docker images local/qov-frontend --format '{{.Tag}}' | grep -E '^v[0-9]+\$' | sed 's/v//' | sort -n | tail -1",
+                        returnStdout: true
+                    ).trim()
+                    def beTags = sh(
+                        script: "docker images local/qov-backend --format '{{.Tag}}' | grep -E '^v[0-9]+\$' | sed 's/v//' | sort -n | tail -1",
+                        returnStdout: true
+                    ).trim()
+                    env.FE_VER = "v${(feTags as Integer) + 1}"
+                    env.BE_VER = "v${(beTags as Integer) + 1}"
+                    echo "Frontend: ${env.FE_VER}   Backend: ${env.BE_VER}"
+                }
+            }
+        }
+
+        stage('Build frontend') {
+            steps {
+                sh """
+                    cd ${env.FRONTEND_DIR}
+                    npm ci --prefer-offline
+                    npm run build
+                """
+            }
+        }
+
+        stage('Docker build') {
+            parallel {
+                stage('Frontend image') {
+                    steps {
+                        sh "docker build -t local/qov-frontend:${env.FE_VER} ${env.FRONTEND_DIR}"
+                    }
+                }
+                stage('Backend image') {
+                    steps {
+                        sh "docker build -t local/qov-backend:${env.BE_VER} ${env.BACKEND_DIR}"
+                    }
+                }
+            }
+        }
+
+        stage('Export images') {
+            parallel {
+                stage('Save frontend tar') {
+                    steps {
+                        sh "docker save local/qov-frontend:${env.FE_VER} -o /tmp/qov-frontend-${env.FE_VER}.tar"
+                    }
+                }
+                stage('Save backend tar') {
+                    steps {
+                        sh "docker save local/qov-backend:${env.BE_VER} -o /tmp/qov-backend-${env.BE_VER}.tar"
+                    }
+                }
+            }
+        }
+
+        stage('Push images to nodes') {
+            steps {
+                script {
+                    def nodes = env.WORKER_NODES.tokenize()
+                    def jobs = [:]
+                    nodes.each { node ->
+                        def n = node
+                        jobs[n] = {
+                            sh """
+                                scp -i ${env.SSH_KEY} ${env.SSH_OPTS} \
+                                    /tmp/qov-frontend-${env.FE_VER}.tar \
+                                    /tmp/qov-backend-${env.BE_VER}.tar \
+                                    ${n}:/tmp/
+                                ssh -i ${env.SSH_KEY} ${env.SSH_OPTS} ${n} \
+                                    "sudo ctr -n k8s.io images import /tmp/qov-frontend-${env.FE_VER}.tar && \
+                                     sudo ctr -n k8s.io images import /tmp/qov-backend-${env.BE_VER}.tar"
+                            """
+                        }
+                    }
+                    parallel jobs
+                }
+            }
+        }
+
+        stage('Update deployment YAML') {
+            steps {
+                sh """
+                    sed -i 's|image: local/qov-frontend:.*|image: local/qov-frontend:${env.FE_VER}|' ${env.DEPLOY_YAML}
+                    sed -i 's|image: local/qov-backend:.*|image: local/qov-backend:${env.BE_VER}|'  ${env.DEPLOY_YAML}
+                """
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                sh "kubectl apply -f ${env.DEPLOY_YAML}"
+            }
+        }
+
+        stage('Verify rollout') {
+            steps {
+                sh """
+                    kubectl rollout status deployment/qov-frontend -n ${env.NAMESPACE} --timeout=120s
+                    kubectl rollout status deployment/qov-backend  -n ${env.NAMESPACE} --timeout=120s
+                """
+            }
+        }
+
+        stage('Smoke test') {
+            steps {
+                sh """
+                    sleep 5
+                    curl -sf http://qov.lab/ -o /dev/null && echo 'Frontend OK'
+                    curl -sf http://qov.lab/api/tickers -o /dev/null && echo 'Backend OK'
+                """
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "QOV deployed — frontend ${env.FE_VER}, backend ${env.BE_VER}"
+        }
+        failure {
+            node {
+                echo "Deploy failed. Rolling back frontend and backend."
+                sh """
+                    kubectl rollout undo deployment/qov-frontend -n ${env.NAMESPACE} || true
+                    kubectl rollout undo deployment/qov-backend  -n ${env.NAMESPACE} || true
+                """
+            }
+        }
+        cleanup {
+            node {
+                sh "rm -f /tmp/qov-frontend-${env.FE_VER}.tar /tmp/qov-backend-${env.BE_VER}.tar || true"
+            }
+        }
+    }
+}

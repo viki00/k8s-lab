@@ -1,0 +1,7 @@
+yfinance
+confluent-kafka
+py_vollib
+pandas
+lxml
+numpy
+scipy

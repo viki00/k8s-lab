@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Checkmk local check: Longhorn volume health.
+
+Install on vik0: /usr/lib/check_mk_agent/local/longhorn_volumes (mode 0755).
+Reads the Longhorn API via the longhorn-frontend LoadBalancer (10.0.0.230).
+CRIT: an attached volume is faulted. WARN: an attached volume is degraded
+or not healthy. Detached volumes are only listed.
+"""
+import json
+import urllib.request
+
+URL = "http://10.0.0.230/v1/volumes"
+SERVICE = '"Longhorn volumes"'
+
+try:
+    with urllib.request.urlopen(URL, timeout=10) as r:
+        volumes = json.load(r)["data"]
+except Exception as e:  # API down counts as UNKNOWN, not OK
+    print(f"3 {SERVICE} - Longhorn API {URL} not reachable: {e}")
+    raise SystemExit(0)
+
+state, lines = 0, []
+counts = {"healthy": 0, "degraded": 0, "faulted": 0, "detached": 0, "other": 0}
+for v in sorted(volumes, key=lambda v: v["name"]):
+    k8s = v.get("kubernetesStatus") or {}
+    label = f"{k8s.get('namespace', '?')}/{k8s.get('pvcName') or v['name']}"
+    rob, vstate = v.get("robustness"), v.get("state")
+    if vstate != "attached":
+        counts["detached"] += 1
+        lines.append(f"{label}: {vstate}")
+        continue
+    if rob == "healthy":
+        counts["healthy"] += 1
+    elif rob == "faulted":
+        counts["faulted"] += 1
+        state = 2
+        lines.append(f"{label}: FAULTED (!!)")
+        continue
+    elif rob == "degraded":
+        counts["degraded"] += 1
+        state = max(state, 1)
+    else:
+        counts["other"] += 1
+        state = max(state, 1)
+    lines.append(f"{label}: {rob}" + (" (!)" if rob != "healthy" else ""))
+
+summary = (f"{counts['healthy']} healthy, {counts['degraded']} degraded, "
+           f"{counts['faulted']} faulted, {counts['detached']} detached")
+metrics = "|".join(f"{k}={n}" for k, n in counts.items())
+print(f"{state} {SERVICE} {metrics} {summary}\\n" + "\\n".join(lines))

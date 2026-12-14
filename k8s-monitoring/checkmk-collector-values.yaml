@@ -1,0 +1,13 @@
+# Checkmk Kubernetes collectors (Helm chart checkmk-chart/checkmk)
+# Install/upgrade:
+#   helm upgrade checkmk-collector checkmk-chart/checkmk -n monitoring \
+#     --version 1.12.1 -f k8s-monitoring/checkmk-collector-values.yaml
+# The Checkmk server (vik0, Docker) reads the cluster collector at
+# http://10.0.0.238:8080 and the API server with the token of the
+# "checkmk-collector-checkmk" service account.
+clusterCollector:
+  service:
+    type: LoadBalancer
+    port: 8080
+    annotations:
+      metallb.universe.tf/loadBalancerIPs: 10.0.0.238

@@ -1,0 +1,52 @@
+---
+- name: Sync Wireguard Config from vik0 to vik0-ha
+  hosts: vik0-ha
+  become: yes
+  tasks:
+    - name: Ensure Wireguard and iptables are installed
+      apt:
+        name: 
+          - wireguard
+          - iptables
+        state: present
+        update_cache: yes
+
+    - name: Ensure /etc/wireguard directory exists
+      file:
+        path: /etc/wireguard
+        state: directory
+        mode: '0700'
+
+    - name: Sync Wireguard configuration files
+      synchronize:
+        src: /etc/wireguard/
+        dest: /etc/wireguard/
+        recursive: yes
+        delete: yes
+        rsync_opts:
+          - "-e ssh"
+      delegate_to: vik0
+
+    - name: Ensure correct permissions on Wireguard files
+      file:
+        path: /etc/wireguard
+        state: directory
+        recurse: yes
+        mode: '0600'
+
+    - name: Ensure Wireguard directory has correct permission
+      file:
+        path: /etc/wireguard
+        state: directory
+        mode: '0700'
+
+    - name: Enable and start Wireguard service
+      systemd:
+        name: "wg-quick@wg0"
+        enabled: yes
+        state: started
+
+    - name: Restart Wireguard to apply synced config
+      systemd:
+        name: "wg-quick@wg0"
+        state: restarted

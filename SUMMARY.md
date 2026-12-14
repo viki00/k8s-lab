@@ -14,7 +14,7 @@
 
 ### 2. TrueNAS NFS Integration
 - **Mount Point:** `/backup` on `vik0` (Management Node).
-- **Backend:** `10.0.0.18:/mnt/bigdata1` (TrueNAS Dataset).
+- **Backend:** `10.0.0.22:/mnt/bigdata1` (TrueNAS Dataset).
 - **Configuration:** Persistent via `/etc/fstab` with optimized NFS options (`timeo=900`, `retrans=5`).
 - **Storage Strategy:** Shared storage pool for etcd, PostgreSQL, and future projects.
 
