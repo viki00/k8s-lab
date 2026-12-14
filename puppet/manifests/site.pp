@@ -17,12 +17,12 @@ node 'vik0-ha' {
   }
 }
 
-node 'vik1', 'vik2' {
+node 'vik1', 'vik2', 'vik1.lab', 'vik2.lab' {
   include k8s_lab::k8s_node
   # Additional control plane configuration could go here
 }
 
-node 'vik3', 'vik4', 'vik5' {
+node 'vik3', 'vik4', 'vik5', 'vik3.lab', 'vik4.lab', 'vik5.lab' {
   include k8s_lab::k8s_node
   # Additional worker configuration could go here
 }
