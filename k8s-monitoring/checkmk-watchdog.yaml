@@ -1,0 +1,48 @@
+# Watchdog for the Checkmk server (Docker on vik0): if the web UI doesn't
+# answer, post an urgent message to ntfy topic "checkmk". Runs in k8s so it
+# survives vik0/Checkmk being down. Uses IPs only (.lab DNS lives on vik0).
+# Limitation: vik0 and the k8s VMs all run on pve; if pve dies, this dies too.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: checkmk-watchdog
+  namespace: monitoring
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 120
+      template:
+        spec:
+          restartPolicy: Never
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: node-role.kubernetes.io/control-plane
+                        operator: DoesNotExist
+          containers:
+            - name: check
+              image: curlimages/curl:8.11.1
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  URL=http://10.0.0.44:8080/cmk/check_mk/login.py
+                  for i in 1 2 3; do
+                    code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$URL")
+                    [ "$code" = "200" ] && { echo "Checkmk OK"; exit 0; }
+                    sleep 20
+                  done
+                  curl -s -m 10 -H "Title: Checkmk is DOWN" -H "Priority: 5" \
+                    -H "Tags: rotating_light,skull" \
+                    -d "Checkmk UI $URL answered '$code' 3 times in a row. Monitoring and alerts are not working. Check vik0 and: docker ps | grep checkmk" \
+                    http://ntfy.monitoring.svc.cluster.local/checkmk
+                  echo "Checkmk DOWN ($code), alert sent"
+              resources:
+                requests: {cpu: 10m, memory: 16Mi}
+                limits: {cpu: 100m, memory: 32Mi}
