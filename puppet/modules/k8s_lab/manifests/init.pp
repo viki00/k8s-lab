@@ -41,6 +41,21 @@ class k8s_lab {
 
   include k8s_lab::automation
 
+  # openipmi (pulled in by ipmitool) can't start in a VM: there is no IPMI
+  # device, so it fails at every boot and Checkmk reports it CRIT.
+  if $facts['is_virtual'] {
+    service { 'openipmi':
+      ensure => stopped,
+      enable => false,
+    }
+    exec { 'openipmi-reset-failed':
+      command => 'systemctl reset-failed openipmi.service',
+      onlyif  => 'systemctl is-failed --quiet openipmi.service',
+      path    => ['/usr/bin', '/bin'],
+      require => Service['openipmi'],
+    }
+  }
+
   # Kernel tuning for Kubernetes (common to all nodes)
   exec { 'sysctl-ip-forward':
     command => 'sysctl -w net.ipv4.ip_forward=1',
