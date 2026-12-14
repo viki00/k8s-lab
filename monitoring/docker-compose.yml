@@ -42,6 +42,9 @@ services:
       - CMK_SITE_ID=cmk
       - CMK_PASSWORD=${CMK_PASSWORD}
       - TZ=America/Chicago
+    dns:                # CoreDNS on vik0 for .lab names (HTTP checks), then public
+      - 10.0.0.44
+      - 1.1.1.1
     volumes:
       - checkmk_sites:/omd/sites
       - /etc/localtime:/etc/localtime:ro
